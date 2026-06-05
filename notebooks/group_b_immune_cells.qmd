@@ -1,0 +1,300 @@
+---
+title: "Group B — Immune Cell Profiles (Menstruation Study)"
+format: html
+editor: source
+execute:
+  warning: false
+  message: false
+---
+
+```{r setup}
+library(tidyverse)
+library(here)
+library(ggbeeswarm)
+```
+
+This notebook explores the **Menstruation Study (Group B)** data. We have flow
+cytometry measurements of immune cell types in vaginal samples, comparing
+participants using birth control vs not using birth control, across four time
+points around their menstrual period.
+
+## Load and join the data
+
+We'll join the three tables together:
+
+- `00_sample_ids_period.csv` — which sample came from which participant, at
+  what time point, and which arm they're in
+- `01_participant_metadata_period.csv` — participant info (age, PCOS status,
+  period product)
+- `03_flow_cytometry_period.csv` — cell counts from flow cytometry
+
+```{r}
+sample_ids <- read_csv(here("data/group_b_menstruation/00_sample_ids_period.csv"))
+metadata   <- read_csv(here("data/group_b_menstruation/01_participant_metadata_period.csv"))
+flow_cyto  <- read_csv(here("data/group_b_menstruation/03_flow_cytometry_period.csv"))
+
+# Join sample IDs with metadata to get arm + time info, then with flow cytometry
+cells <- sample_ids |>
+  left_join(metadata, by = c("pid", "arm")) |>
+  left_join(flow_cyto, by = "sample_id")
+
+glimpse(cells)
+```
+
+```{r}
+# How many participants and samples?
+cat("Participants:", n_distinct(cells$pid), "\n")
+cat("Samples:     ", nrow(cells), "\n")
+cat("Arms:        ", paste(unique(cells$arm), collapse = ", "), "\n")
+cat("Time points: ", paste(unique(cells$time_point), collapse = ", "), "\n")
+```
+
+## Cell counts overview
+
+The flow cytometry data gives us a hierarchy of immune cell types:
+
+| Column | What it measures |
+|--------|-----------------|
+| `live_cd19_negative` | Total live cells (excluding B cells) |
+| `cd45_negative` | Non-immune cells (epithelial/stromal) |
+| `cd45_positive` | All immune cells |
+| `neutrophils` | Neutrophils (first-responder immune cells) |
+| `non_neutrophils` | Other immune cells |
+| `cd3_negative` | Non-T-cells (e.g. NK cells, ILCs) |
+| `cd3_positive` | T cells |
+| `cd4_t_cells` | Helper T cells |
+| `cd8_t_cells` | Killer T cells |
+
+Let's reshape the data to make it easier to plot.
+
+```{r}
+# Pivot to long format: one row per cell type per sample
+cells_long <- cells |>
+  pivot_longer(
+    cols = c(live_cd19_negative, cd45_negative, cd45_positive,
+             neutrophils, non_neutrophils, cd3_negative, cd3_positive,
+             cd4_t_cells, cd8_t_cells),
+    names_to  = "cell_type",
+    values_to = "count"
+  )
+
+# How many samples per arm × time point?
+cells |> count(arm, time_point)
+```
+
+---
+
+## 1. CD45+ immune cells by arm and time
+
+CD45+ cells are all immune cells. Let's see how their counts compare between
+arms across the menstrual cycle.
+
+```{r}
+#| fig-width: 8
+#| fig-height: 5
+ggplot(cells, aes(x = time_point, y = cd45_positive, fill = arm)) +
+  geom_boxplot(alpha = 0.6, outlier.shape = NA) +
+  geom_quasirandom(aes(color = arm), alpha = 0.6, width = 0.2, dodge.width = 0.75) +
+  scale_fill_manual(values = c("birth_control" = "#E69F00", "no_birth_control" = "#56B4E9")) +
+  scale_color_manual(values = c("birth_control" = "#E69F00", "no_birth_control" = "#56B4E9")) +
+  labs(
+    title    = "Total immune cells (CD45+) across the menstrual cycle",
+    subtitle = "Comparing birth control vs no birth control",
+    x        = "Time point",
+    y        = "CD45+ cell count",
+    fill     = "Arm",
+    color    = "Arm"
+  ) +
+  theme_minimal()
+```
+
+---
+
+## 2. Neutrophil counts
+
+Neutrophils are the first responders — they rush in when there's inflammation
+or infection.
+
+```{r}
+#| fig-width: 8
+#| fig-height: 5
+ggplot(cells, aes(x = time_point, y = neutrophils, fill = arm)) +
+  geom_boxplot(alpha = 0.6, outlier.shape = NA) +
+  geom_quasirandom(aes(color = arm), alpha = 0.6, width = 0.2, dodge.width = 0.75) +
+  scale_fill_manual(values = c("birth_control" = "#E69F00", "no_birth_control" = "#56B4E9")) +
+  scale_color_manual(values = c("birth_control" = "#E69F00", "no_birth_control" = "#56B4E9")) +
+  labs(
+    title    = "Neutrophils across the menstrual cycle",
+    x        = "Time point",
+    y        = "Neutrophil count",
+    fill     = "Arm",
+    color    = "Arm"
+  ) +
+  theme_minimal()
+```
+
+---
+
+## 3. T cells (CD3+) — helper vs killer
+
+Let's compare CD4+ helper T cells and CD8+ killer T cells side by side.
+
+```{r}
+#| fig-width: 9
+#| fig-height: 5
+
+# First reshape to have CD4 and CD8 in one column
+t_cells <- cells |>
+  pivot_longer(
+    cols = c(cd4_t_cells, cd8_t_cells),
+    names_to = "t_subset",
+    values_to = "count"
+  ) |>
+  mutate(t_subset = recode(t_subset,
+    cd4_t_cells = "CD4+ helper T cells",
+    cd8_t_cells = "CD8+ killer T cells"
+  ))
+
+ggplot(t_cells, aes(x = time_point, y = count, fill = arm)) +
+  geom_boxplot(alpha = 0.6, outlier.shape = NA) +
+  geom_quasirandom(aes(color = arm), alpha = 0.6, width = 0.2, dodge.width = 0.75) +
+  facet_wrap(~ t_subset, scales = "free_y") +
+  scale_fill_manual(values = c("birth_control" = "#E69F00", "no_birth_control" = "#56B4E9")) +
+  scale_color_manual(values = c("birth_control" = "#E69F00", "no_birth_control" = "#56B4E9")) +
+  labs(
+    title    = "T cell subsets across the menstrual cycle",
+    x        = "Time point",
+    y        = "Cell count",
+    fill     = "Arm",
+    color    = "Arm"
+  ) +
+  theme_minimal()
+```
+
+---
+
+## 4. Non-immune (epithelial) cells vs immune cells
+
+CD45-negative cells are mostly epithelial cells from the vaginal lining. A
+higher proportion of immune-to-epithelial cells might indicate inflammation.
+
+```{r}
+#| fig-width: 8
+#| fig-height: 5
+ggplot(cells, aes(x = time_point, y = cd45_negative, fill = arm)) +
+  geom_boxplot(alpha = 0.6, outlier.shape = NA) +
+  geom_quasirandom(aes(color = arm), alpha = 0.6, width = 0.2, dodge.width = 0.75) +
+  scale_fill_manual(values = c("birth_control" = "#E69F00", "no_birth_control" = "#56B4E9")) +
+  scale_color_manual(values = c("birth_control" = "#E69F00", "no_birth_control" = "#56B4E9")) +
+  labs(
+    title    = "CD45-negative cells (epithelial / stromal)",
+    subtitle = "Cells from the vaginal lining, not immune cells",
+    x        = "Time point",
+    y        = "CD45- cell count",
+    fill     = "Arm",
+    color    = "Arm"
+  ) +
+  theme_minimal()
+```
+
+---
+
+## 5. Age distribution by PCOS status
+
+Just for context, let's see how age and PCOS status are distributed in the
+study groups.
+
+```{r}
+#| fig-width: 8
+#| fig-height: 5
+ggplot(metadata, aes(x = arm, y = age, fill = pcos_status)) +
+  geom_boxplot(alpha = 0.6) +
+  geom_quasirandom(aes(color = pcos_status), alpha = 0.7, width = 0.2, dodge.width = 0.75) +
+  scale_fill_manual(values = c("no disease" = "#009E73", "pcos" = "#CC79A7")) +
+  scale_color_manual(values = c("no disease" = "#009E73", "pcos" = "#CC79A7")) +
+  labs(
+    title    = "Age by arm and PCOS status",
+    x        = "Arm",
+    y        = "Age (years)",
+    fill     = "PCOS status",
+    color    = "PCOS status"
+  ) +
+  theme_minimal()
+```
+
+---
+
+## 6. All immune cell types at once (faceted)
+
+A big-picture view of all immune cell subsets.
+
+```{r}
+#| fig-width: 12
+#| fig-height: 10
+
+# Only immune-related cell types (drop live_cd19_negative and cd45_negative)
+immune_types <- cells_long |>
+  filter(cell_type %in% c("cd45_positive", "neutrophils", "non_neutrophils",
+                           "cd3_negative", "cd3_positive", "cd4_t_cells", "cd8_t_cells")) |>
+  mutate(cell_type = recode(cell_type,
+    cd45_positive  = "All immune cells (CD45+)",
+    neutrophils    = "Neutrophils",
+    non_neutrophils = "Non-neutrophils",
+    cd3_negative   = "Non-T-cells (CD3-)",
+    cd3_positive   = "T cells (CD3+)",
+    cd4_t_cells    = "Helper T cells (CD4+)",
+    cd8_t_cells    = "Killer T cells (CD8+)"
+  ))
+
+ggplot(immune_types, aes(x = time_point, y = count, fill = arm)) +
+  geom_boxplot(alpha = 0.6, outlier.shape = NA) +
+  facet_wrap(~ cell_type, scales = "free_y", ncol = 3) +
+  scale_fill_manual(values = c("birth_control" = "#E69F00", "no_birth_control" = "#56B4E9")) +
+  labs(
+    title    = "Immune cell profiles across the menstrual cycle",
+    subtitle = "Comparing birth control vs no birth control at each time point",
+    x        = "Time point",
+    y        = "Cell count",
+    fill     = "Arm"
+  ) +
+  theme_minimal() +
+  theme(
+    axis.text.x = element_text(angle = 45, hjust = 1),
+    strip.text  = element_text(size = 9)
+  )
+```
+
+---
+
+## 7. Neutrophil-to-CD45+ ratio
+
+The proportion of immune cells that are neutrophils can tell us about the
+inflammatory state.
+
+```{r}
+#| fig-width: 8
+#| fig-height: 5
+cells <- cells |>
+  mutate(neutrophil_ratio = neutrophils / cd45_positive)
+
+ggplot(cells, aes(x = time_point, y = neutrophil_ratio, fill = arm)) +
+  geom_boxplot(alpha = 0.6, outlier.shape = NA) +
+  geom_quasirandom(aes(color = arm), alpha = 0.6, width = 0.2, dodge.width = 0.75) +
+  scale_fill_manual(values = c("birth_control" = "#E69F00", "no_birth_control" = "#56B4E9")) +
+  scale_color_manual(values = c("birth_control" = "#E69F00", "no_birth_control" = "#56B4E9")) +
+  labs(
+    title    = "Neutrophil proportion of immune cells",
+    subtitle = "Higher values may indicate more inflammation",
+    x        = "Time point",
+    y        = "Neutrophils / CD45+ cells",
+    fill     = "Arm",
+    color    = "Arm"
+  ) +
+  theme_minimal()
+```
+
+---
+
+> **Try this:** What patterns do you notice? Do certain cell types differ
+> between birth control and no birth control? Do they change across the
+> menstrual cycle?

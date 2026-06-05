@@ -21,20 +21,21 @@ table_02 <- read_csv(here("data/instructional_dataset/02_visit_clinical_measurem
 Take a look at `table_02` (run the cell above first). Answer in plain words below — no code yet.
 
 ```{r}
-table_02
+table_02 
+table_02 |> filter(time_point == "baseline")
+table_02 |> count(arm)
 ```
 
 **1. How many rows? What does one row represent?**
-
-*Your answer:*
+*Your answer:* 132 rows and each row represents a different visit
 
 **2. After `table_02 |> filter(time_point == "baseline")`, how many rows? What does each row represent now?**
 
-*Your answer:*
+*Your answer:* each row represents a different pid at baseline
 
 **3. After `table_02 |> count(arm)`, how many rows? What does each row represent now?**
 
-*Your answer:*
+*Your answer:* 2 rows and each represents different arms
 
 ## Part 2 — Build the pipeline
 
@@ -42,28 +43,36 @@ Each step adds one verb on top of the previous pipeline. Run after each step.
 
 ```{r}
 # step 1: pipe table_02 into head()
+table_02 |>
+  head() |>
+  nrow()
 ```
 
 ```{r}
 # step 2: filter to the baseline time point
+table_02 |> filter(time_point == "baseline")
 ```
 
 ```{r}
 # step 3: add select() for pid, arm, ph, nugent_score, crp_blood
+table_02 |> select(pid, arm, ph, nugent_score, crp_blood)
 ```
 
 ```{r}
 # step 4: add mutate() for high_ph = if_else(ph >= 4.5, "yes", "no")
+table_02 |> mutate(high_ph = if_else(ph >= 4.5, "yes", "no"))
 ```
 
 ```{r}
 # step 5: add arrange(desc(ph))
+table_02 |> arrange(desc(ph))
 ```
 
 ```{r}
 # step 6: assign the final pipeline to early_visit, then print it
 early_visit <- NULL  # replace NULL with the pipeline
 early_visit
+
 ```
 
 ```{r}
@@ -81,5 +90,4 @@ Add a `nugent_category` column with `case_when()`:
 Then run `count(arm, nugent_category)`.
 
 ```{r}
-# reach: mutate(nugent_category = case_when(...)) then count(arm, nugent_category)
-```
+table_02 |> head()

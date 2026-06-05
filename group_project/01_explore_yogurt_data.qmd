@@ -1,0 +1,218 @@
+---
+title: "Group A — Yogurt & Antibiotics: Data Exploration"
+format: html
+editor: source
+---
+
+## Setup
+
+First, let's load the libraries we'll need and read in all the data files.
+
+```{r}
+# Load packages
+library(tidyverse)   # for data wrangling and plotting
+library(readr)       # for reading CSV files
+library(here)        # for portable file paths
+
+# Read all four CSV files using here() for portable paths
+samples    <- read_csv(here("data", "group_a_yogurt", "00_sample_ids_yogurt.csv"))
+participants <- read_csv(here("data", "group_a_yogurt", "01_participant_metadata_yogurt.csv"))
+qpcr       <- read_csv(here("data", "group_a_yogurt", "02_qpcr_results_yogurt.csv"))
+luminex    <- read_csv(here("data", "group_a_yogurt", "03_luminex_results_yogurt.csv"))
+```
+
+## Quick peek at each file
+
+```{r}
+# Look at the first few rows of each
+glimpse(samples)
+```
+
+```{r}
+glimpse(participants)
+```
+
+```{r}
+glimpse(qpcr)
+```
+
+```{r}
+glimpse(luminex)
+```
+
+## Join everything together
+
+Let's combine all this info into one big dataset so we can explore it together.
+
+```{r}
+# Start with sample IDs + participant info
+# Join step-by-step, keeping just one copy of shared columns
+full_data <- samples %>%
+  left_join(participants, by = c("pid", "arm")) %>%
+  left_join(qpcr, by = "sample_id")
+
+full_data
+```
+
+Now let's also bring in the Luminex immune data. Since there are 10 cytokines per sample, this will make the data "longer" — each row = one sample + one cytokine.
+
+```{r}
+full_data_long <- full_data %>%
+  left_join(luminex, by = "sample_id")
+
+full_data_long
+```
+
+## Basic questions to explore
+
+### How many participants in each group?
+
+```{r}
+participants %>%
+  count(arm)
+```
+
+### Are age and education similar between groups?
+
+```{r}
+participants %>%
+  group_by(arm) %>%
+  summarise(
+    n = n(),
+    avg_age = mean(age),
+    min_age = min(age),
+    max_age = max(age)
+  )
+```
+
+```{r}
+participants %>%
+  count(arm, education)
+```
+
+### How do total bacteria levels change after antibiotics?
+
+```{r}
+full_data %>%
+  ggplot(aes(x = time_point, y = qpcr_bacteria, color = arm)) +
+  geom_point(position = position_jitter(width = 0.1), alpha = 0.6) +
+  labs(
+    title = "Total bacteria before and after antibiotics",
+    x = "Time point",
+    y = "Total bacteria (qPCR)"
+  )
+```
+
+### Does yogurt eating affect *L. crispatus* levels?
+
+```{r}
+full_data %>%
+  ggplot(aes(x = time_point, y = qpcr_crispatus, color = arm)) +
+  geom_point(position = position_jitter(width = 0.1), alpha = 0.6) +
+  labs(
+    title = "L. crispatus levels",
+    x = "Time point",
+    y = "L. crispatus (qPCR)"
+  )
+```
+
+### What about *L. iners*?
+
+```{r}
+full_data %>%
+  ggplot(aes(x = time_point, y = qpcr_iners, color = arm)) +
+  geom_point(position = position_jitter(width = 0.1), alpha = 0.6) +
+  labs(
+    title = "L. iners levels",
+    x = "Time point",
+    y = "L. iners (qPCR)"
+  )
+```
+
+## Immune markers: looking at one cytokine
+
+Let's look at IL-8, a key inflammation signal.
+
+```{r}
+full_data_long %>%
+  filter(cytokine == "IL-8") %>%
+  ggplot(aes(x = time_point, y = conc, color = arm)) +
+  geom_point(position = position_jitter(width = 0.1), alpha = 0.6) +
+  labs(
+    title = "IL-8 (inflammation signal) before and after antibiotics",
+    x = "Time point",
+    y = "IL-8 concentration (pg/mL)"
+  )
+```
+
+### Compare all cytokines between groups (at baseline)
+
+```{r}
+full_data_long %>%
+  filter(time_point == "baseline") %>%
+  ggplot(aes(x = arm, y = conc, fill = arm)) +
+  geom_boxplot(alpha = 0.5) +
+  facet_wrap(~cytokine, scales = "free_y") +
+  labs(
+    title = "Immune markers at baseline: yogurt vs unchanged diet",
+    x = "Study arm",
+    y = "Concentration (pg/mL)"
+  ) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+```
+
+## Paired line plot: follow each participant's change
+
+This plot shows each participant's total bacteria level before and after antibiotics, with a line connecting their two time points. This lets us see individual changes — not just group averages.
+
+```{r}
+full_data %>%
+  ggplot(aes(x = time_point, y = qpcr_bacteria, group = pid, color = arm)) +
+  geom_line(alpha = 0.4) +
+  geom_point(size = 2, alpha = 0.7) +
+  labs(
+    title = "Total bacteria: line connects the same person before \u0026 after",
+    subtitle = "Each line is one participant",
+    x = "Time point",
+    y = "Total bacteria (qPCR)"
+  )
+```
+
+### L. iners paired plot
+
+```{r}
+full_data %>%
+  ggplot(aes(x = time_point, y = qpcr_iners, group = pid, color = arm)) +
+  geom_line(alpha = 0.4) +
+  geom_point(size = 2, alpha = 0.7) +
+  labs(
+    title = "L. iners: individual changes after antibiotics",
+    subtitle = "Most people's L. iners goes up after antibiotics",
+    x = "Time point",
+    y = "L. iners (qPCR)"
+  )
+```
+
+### IL-8 paired plot
+
+```{r}
+full_data_long %>%
+  filter(cytokine == "IL-8") %>%
+  ggplot(aes(x = time_point, y = conc, group = pid, color = arm)) +
+  geom_line(alpha = 0.4) +
+  geom_point(size = 2, alpha = 0.7) +
+  labs(
+    title = "IL-8: individual changes after antibiotics",
+    subtitle = "Each line is one participant",
+    x = "Time point",
+    y = "IL-8 concentration (pg/mL)"
+  )
+```
+
+## More to explore on your own
+
+Here are some other things you could add:
+
+1.  **Follow one participant** — pick a `pid` and look at how their bacteria and cytokines changed from baseline to after antibiotics.
+2.  **Compare by birth control** — does `birth_control` relate to any of the bacteria or cytokine levels?
+3.  **Look at the "out of range" readings** — filter for `limits == "out of range"` and see which cytokines are hardest to measure.

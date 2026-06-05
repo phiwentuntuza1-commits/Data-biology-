@@ -28,9 +28,9 @@ ggplot(table_02, aes(x = ph, y = nugent_score, color = arm)) +
 
 **Plot 1 (above). Answer in plain words:**
 
-1. What is the mark?
-2. What mark property comes from what column?
-3. How many rows of data made each mark?
+1. What is the mark? participant
+2. What mark property comes from what column? are, nugent score and ph
+3. How many rows of data made each mark? 1
 
 ```{r}
 #| echo: false

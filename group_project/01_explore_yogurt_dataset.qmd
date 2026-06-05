@@ -1,0 +1,219 @@
+---
+title: "Group 1 — Yogurt Study Dataset Exploration"
+subtitle: "Understanding the structure and meaning of every CSV file"
+author: "Workshop Participant"
+format:
+  html:
+    toc: true
+    code-fold: true
+    embed-resources: true
+---
+
+## Overview
+
+This document walks through the four CSV files that make up Group 1's dataset — a
+study that investigates how eating yogurt affects the vaginal microbiome and
+immune environment, especially before and after a course of antibiotics.
+
+All files live in `data/group_a_yogurt/` and can be joined together using
+`sample_id` or `pid`.
+
+```{r}
+#| label: setup
+#| message: false
+#| warning: false
+
+library(tidyverse)
+
+data_dir <- here::here("data", "group_a_yogurt")
+```
+
+---
+
+## File 1 — `00_sample_ids_yogurt.csv`
+
+**What a row represents:** A single biological sample collected from one
+participant at one time point (baseline or after antibiotics).
+
+```{r}
+#| label: sample-ids
+
+sample_ids <- read_csv(file.path(data_dir, "00_sample_ids_yogurt.csv"))
+glimpse(sample_ids)
+```
+
+```{r}
+#| label: sample-ids-summary
+
+sample_ids |>
+  count(arm, time_point)
+```
+
+| Column        | Meaning                                                                                       |
+|---------------|-----------------------------------------------------------------------------------------------|
+| `pid`         | Participant ID (links to `01_participant_metadata_yogurt.csv`). Each pid appears twice — once at baseline and once after antibiotics. |
+| `time_point`  | When the sample was taken — `baseline` (before any intervention) or `after_antibiotic` (after antibiotic treatment). |
+| `arm`         | The experimental group the participant was assigned to — `yogurt` (ate yogurt during the study) or `unchanged_diet` (control group, no yogurt). |
+| `sample_id`   | Unique identifier for this specific sample. Prefix `YOG` = yogurt arm, `UNCH` = unchanged diet arm. This is the key used to link to qPCR and Luminex results. |
+
+---
+
+## File 2 — `01_participant_metadata_yogurt.csv`
+
+**What a row represents:** One participant's demographic information, health
+characteristics, and group assignment. This is a **participant-level** table
+(each `pid` appears exactly once).
+
+```{r}
+#| label: metadata
+
+metadata <- read_csv(file.path(data_dir, "01_participant_metadata_yogurt.csv"))
+glimpse(metadata)
+```
+
+```{r}
+#| label: metadata-summary
+
+metadata |>
+  count(arm)
+
+metadata |>
+  count(birth_control)
+
+summary(metadata |> select(age, days_since_last_sex))
+```
+
+| Column              | Meaning                                                                                     |
+|---------------------|---------------------------------------------------------------------------------------------|
+| `pid`               | Participant ID (matches the pid column in `00_sample_ids_yogurt.csv`).                      |
+| `arm`               | Group assignment — `yogurt` or `unchanged_diet` (same meaning as in the sample IDs file).   |
+| `days_since_last_sex` | Number of days since the participant's last sexual intercourse at the time of enrollment.  |
+| `birth_control`     | Type of hormonal birth control used — either `Depoprovera` (an injectable contraceptive) or `no hormonal birth control`. |
+| `age`               | Age of the participant in years (range: 24–37).                                             |
+| `education`         | Highest education level attained: `less than grade 9`, `grade 10-12 not matriculated`, `grade 10-12 matriculated`, or `post-secondary`. |
+| `sex`               | Sex of the participant (all participants are `female`).                                     |
+
+---
+
+## File 3 — `02_qpcr_results_yogurt.csv`
+
+**What a row represents:** The abundance (gene copy numbers) of three bacterial
+targets measured by quantitative PCR (qPCR) in one sample. This is a
+**sample-level** table — one row per sample.
+
+The three targets detected are:
+
+- **Total bacteria** — a broad 16S rRNA gene probe that captures all bacteria
+- ***L. crispatus*** — a species often associated with a healthy vaginal microbiome
+- ***L. iners*** — another common vaginal *Lactobacillus* species, sometimes linked to a less stable microbiome
+
+```{r}
+#| label: qpcr
+
+qpcr <- read_csv(file.path(data_dir, "02_qpcr_results_yogurt.csv"))
+glimpse(qpcr)
+```
+
+```{r}
+#| label: qpcr-summary
+
+qpcr |>
+  summarise(
+    across(where(is.numeric), list(mean = mean, median = median, min = min, max = max))
+  )
+```
+
+| Column            | Meaning                                                                                              |
+|-------------------|------------------------------------------------------------------------------------------------------|
+| `sample_id`       | Unique sample identifier (links to `00_sample_ids_yogurt.csv` and `03_luminex_results_yogurt.csv`).  |
+| `qpcr_bacteria`   | Total bacterial load — number of 16S rRNA gene copies, representing all bacteria in the sample.      |
+| `qpcr_crispatus`  | Number of *Lactobacillus crispatus* 16S rRNA gene copies (a "good" vaginal Lactobacillus species). A value of 0 means it was not detected. |
+| `qpcr_iners`      | Number of *Lactobacillus iners* 16S rRNA gene copies (another common vaginal Lactobacillus). A value of 0 means it was not detected. |
+
+---
+
+## File 4 — `03_luminex_results_yogurt.csv`
+
+**What a row represents:** The concentration of **one** immune protein
+(cytokine/chemokine) measured in **one** sample. This table is in **long
+format** — each sample has 10 rows (one per cytokine), so the total number of
+rows is samples × 10.
+
+Cytokines measured:
+
+| Cytokine | Role (very briefly) |
+|----------|---------------------|
+| IL-1α    | Pro-inflammatory — signals inflammation |
+| IL-1β    | Pro-inflammatory — a key fever / immune signal |
+| IL-6     | Pro- and anti-inflammatory roles |
+| IL-8     | Attracts immune cells to the site of infection |
+| IL-10    | Anti-inflammatory — turns down immune responses |
+| TNF-α    | Pro-inflammatory — involved in systemic inflammation |
+| IFN-γ    | Key for fighting viral and intracellular infections |
+| IP-10    | Attracts immune cells; linked to inflammation |
+| MIG      | Attracts T cells; also linked to inflammation |
+| MIP-3α   | Attracts immune cells to mucosal surfaces |
+
+```{r}
+#| label: luminex
+
+luminex <- read_csv(file.path(data_dir, "03_luminex_results_yogurt.csv"))
+glimpse(luminex)
+```
+
+```{r}
+#| label: luminex-cytokines
+
+luminex |>
+  distinct(cytokine)
+```
+
+```{r}
+#| label: luminex-summary
+
+luminex |>
+  count(limits)
+
+luminex |>
+  group_by(cytokine) |>
+  summarise(
+    n = n(),
+    mean_conc = mean(conc, na.rm = TRUE),
+    pct_out_of_range = mean(limits == "out of range") * 100
+  )
+```
+
+| Column      | Meaning                                                                                      |
+|-------------|----------------------------------------------------------------------------------------------|
+| `sample_id` | Unique sample identifier (links to `00_sample_ids_yogurt.csv` and `02_qpcr_results_yogurt.csv`). |
+| `cytokine`  | Name of the immune protein measured: one of IL-1a, IL-1b, IL-6, IL-8, IL-10, TNFa, IFN-Y, IP-10, MIG, or MIP-3a. |
+| `conc`      | Concentration of that cytokine in the sample (in pg/mL, typical units for these assays).     |
+| `limits`    | Whether the measured concentration fell within the detection range of the assay — `within limits` (reliable reading) or `out of range` (below the lowest standard or above the highest standard; these values are less reliable). |
+
+---
+
+## How the four files connect
+
+The table below shows the relationships between files:
+
+```{r}
+#| label: join-relationships
+
+# Merge all tables into one wide view for a few samples
+sample_ids |>
+  filter(sample_id %in% c("YOG002", "UNCH001")) |>
+  left_join(metadata, by = "pid") |>
+  left_join(qpcr, by = "sample_id")
+```
+
+| File                     | Key column(s)                      | Level       |
+|--------------------------|------------------------------------|-------------|
+| `00_sample_ids_yogurt`   | `pid` (to metadata) / `sample_id` (to qPCR & Luminex) | Sample      |
+| `01_participant_metadata` | `pid`                              | Participant |
+| `02_qpcr_results_yogurt`  | `sample_id`                        | Sample      |
+| `03_luminex_results_yogurt` | `sample_id`                      | Sample × Cytokine (long) |
+
+> **Joining tip:** Start with `00_sample_ids_yogurt.csv` as your master list
+> (it has all samples and tells you which arm & time point each belongs to).
+> Then `left_join()` the metadata by `pid`, the qPCR data by `sample_id`, and
+> the Luminex data by `sample_id`.

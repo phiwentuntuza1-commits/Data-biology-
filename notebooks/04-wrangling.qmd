@@ -23,6 +23,8 @@ For each pipeline below, write in plain words *how many rows* the result has and
 
 ```{r}
 table_02
+table_02 |> group_by(pid) |> summarise(mean_ph = mean(ph))
+table_02 |> group_by(arm, time_point) |> summarise(mean_ph = mean(ph))=-0?>
 ```
 
 **1. After `table_02 |> group_by(pid) |> summarise(mean_ph = mean(ph))`:**

@@ -1,0 +1,226 @@
+---
+title: "Group B — Menstruation Dataset Exploration"
+author: "Intro to R for Data Science with LLMs"
+format:
+  html:
+    toc: true
+    code-fold: true
+    embed-resources: true
+editor: source
+---
+
+```{r setup, include=FALSE}
+library(tidyverse)
+knitr::opts_chunk$set(message = FALSE, warning = FALSE)
+```
+
+## Overview
+
+This dataset explores immune markers in menstrual blood. It contains samples
+from 27 participants, with measurements taken at multiple time points around
+menstruation. The main comparison is between people using **birth control** and
+those **not using birth control**.
+
+There are four CSV files that link together via participant IDs and sample IDs:
+
+| File | Contents |
+|------|----------|
+| `00_sample_ids_period.csv` | Links samples to participants, time points, and groups |
+| `01_participant_metadata_period.csv` | Demographic info about each participant |
+| `02_luminex_period.csv` | Cytokine (immune protein) concentrations |
+| `03_flow_cytometry_period.csv` | Immune cell counts |
+
+Let's read each one and inspect it.
+
+---
+
+## File 0: Sample IDs (`00_sample_ids_period.csv`)
+
+```{r file0-read}
+sample_ids <- read_csv("../data/group_b_menstruation/00_sample_ids_period.csv")
+
+glimpse(sample_ids)
+```
+
+```{r file0-preview}
+head(sample_ids, 10)
+```
+
+**What a row represents:** One **sample** taken from a participant at a
+specific time point. Each participant contributed multiple samples (one at each
+time point).
+
+**Column meanings:**
+
+| Column | Type | Meaning |
+|--------|------|---------|
+| `pid` | Character | Participant ID (`pid_01` through `pid_27`). Links to the metadata file. |
+| `time_point` | Character | When the sample was collected relative to menstruation: <ul><li>`onset` — at the start of bleeding</li><li>`end_bleeding` — when bleeding stopped</li><li>`week_prior` — one week before menstruation</li><li>`week_post` — one week after menstruation</li></ul> |
+| `arm` | Character | Study group: `birth_control` or `no_birth_control` |
+| `sample_id` | Character | Unique identifier for the sample (`SAMP001`–`SAMP108`). Links to the Luminex and flow cytometry files. |
+
+There are **`r nrow(sample_ids)`** samples in total.
+
+```{r file0-counts}
+# How many samples per time point and arm?
+sample_ids |>
+  count(time_point, arm) |>
+  knitr::kable()
+```
+
+---
+
+## File 1: Participant Metadata (`01_participant_metadata_period.csv`)
+
+```{r file1-read}
+metadata <- read_csv("../data/group_b_menstruation/01_participant_metadata_period.csv")
+
+glimpse(metadata)
+```
+
+```{r file1-preview}
+head(metadata, 10)
+```
+
+**What a row represents:** One **participant** in the study.
+
+**Column meanings:**
+
+| Column | Type | Meaning |
+|--------|------|---------|
+| `pid` | Character | Participant ID (`pid_01` through `pid_27`). Links to the sample IDs file. |
+| `arm` | Character | Study group: `birth_control` or `no_birth_control` |
+| `age` | Numeric | Participant's age in years (range: 26–41) |
+| `pcos_status` | Character | Whether the participant has PCOS (Polycystic Ovary Syndrome): `pcos` or `no disease` |
+| `period_product` | Character | Menstrual product used: `tampon`, `pad`, or `menstrual_cup` |
+| `sex` | Character | Self-reported sex — all participants are `female` |
+
+There are **`r nrow(metadata)`** participants.
+
+```{r file1-summary}
+# Summary stats by arm
+metadata |>
+  group_by(arm) |>
+  summarise(
+    n = n(),
+    mean_age = mean(age, na.rm = TRUE),
+    pcos_count = sum(pcos_status == "pcos"),
+    .groups = "drop"
+  ) |>
+  knitr::kable()
+```
+
+---
+
+## File 2: Luminex Cytokine Data (`02_luminex_period.csv`)
+
+```{r file2-read}
+luminex <- read_csv("../data/group_b_menstruation/02_luminex_period.csv")
+
+glimpse(luminex)
+```
+
+```{r file2-preview}
+head(luminex, 16)
+```
+
+**What a row represents:** One **cytokine measurement** for one sample.
+Because the data is in **long format**, each sample has 8 rows (one per
+cytokine).
+
+**Column meanings:**
+
+| Column | Type | Meaning |
+|--------|------|---------|
+| `sample_id` | Character | Unique sample ID. Links to the sample IDs file. |
+| `cytokine` | Character | Name of the cytokine (immune signalling protein) being measured: <ul><li>`IL-1a` — Interleukin-1 alpha, a pro-inflammatory signal</li><li>`IL-1b` — Interleukin-1 beta, a pro-inflammatory signal</li><li>`IL-6` — Interleukin-6, involved in inflammation and immune response</li><li>`TNFa` — Tumour Necrosis Factor alpha, a key inflammatory cytokine</li><li>`MIG` — Monokine induced by gamma interferon (CXCL9), attracts immune cells</li><li>`IFNg` — Interferon gamma, activates immune cells</li><li>`IP-10` — Interferon gamma-induced protein 10 (CXCL10), attracts immune cells</li><li>`MIP-3a` — Macrophage Inflammatory Protein 3 alpha (CCL20), attracts immune cells</li></ul> |
+| `conc` | Numeric | Concentration of the cytokine (units not specified — likely pg/mL or similar) |
+| `limits` | Character | Whether the measurement was reliable: <ul><li>`not_censored` — the concentration was within the detectable range ✅</li><li>`below_detection_limit` — the concentration was too low to measure accurately</li><li>`above_detect_limit` — the concentration was too high to measure accurately</li></ul> |
+
+```{r file2-summary}
+# How many measurements are below/above detection?
+luminex |>
+  count(limits) |>
+  knitr::kable()
+
+# Which cytokines have the most censored values?
+luminex |>
+  filter(limits != "not_censored") |>
+  count(cytokine, limits, sort = TRUE) |>
+  knitr::kable()
+```
+
+Our data has **`r nrow(luminex)`** individual cytokine measurements.
+
+---
+
+## File 3: Flow Cytometry (`03_flow_cytometry_period.csv`)
+
+```{r file3-read}
+flow <- read_csv("../data/group_b_menstruation/03_flow_cytometry_period.csv")
+
+glimpse(flow)
+```
+
+```{r file3-preview}
+head(flow, 10)
+```
+
+**What a row represents:** One **sample's immune cell counts**, as measured by
+flow cytometry (a technique that counts and sorts cells).
+
+**Column meanings:**
+
+| Column | Type | Meaning |
+|--------|------|---------|
+| `sample_id` | Character | Unique sample ID. Links to the sample IDs file. |
+| `live_cd19_negative` | Numeric | Count of live cells that are *not* CD19+ (i.e. not B cells). A broad starting gate for live cells. |
+| `cd45_negative` | Numeric | Cells that are CD45-negative — these are not immune cells (CD45 is a marker found on all white blood cells). |
+| `cd45_positive` | Numeric | Cells that are CD45-positive — these **are** immune cells (white blood cells / leukocytes). |
+| `neutrophils` | Numeric | Count of neutrophils — the most abundant type of white blood cell, first responders to inflammation. |
+| `non_neutrophils` | Numeric | Immune cells that are *not* neutrophils (includes lymphocytes, monocytes, etc.) |
+| `cd3_negative` | Numeric | Cells that are CD3-negative — not T cells. |
+| `cd3_positive` | Numeric | Cells that are CD3-positive — these are **T cells** (a type of lymphocyte). |
+| `cd4_t_cells` | Numeric | CD4+ T cells ("helper" T cells — they coordinate the immune response). A subset of CD3-positive cells. |
+| `cd8_t_cells` | Numeric | CD8+ T cells ("killer" / cytotoxic T cells — they destroy infected cells). A subset of CD3-positive cells. |
+
+```{r file3-summary}
+# Total immune cells (CD45+) per sample — quick summary
+flow |>
+  summarise(
+    min_cd45 = min(cd45_positive),
+    median_cd45 = median(cd45_positive),
+    max_cd45 = max(cd45_positive)
+  ) |>
+  knitr::kable()
+```
+
+There are **`r nrow(flow)`** samples in the flow cytometry data.
+
+---
+
+## How the files connect
+
+All four files are linked by IDs, like a small relational database:
+
+```{r relationships, fig.width=8, fig.height=4, out.width="80%"}
+# We can join them together to ask combined questions.
+
+# Example: join metadata + sample_ids + flow data
+# Use %>% instead of |> for compatibility
+combined <- sample_ids %>%
+  left_join(metadata, by = "pid", suffix = c("", ".meta")) %>%
+  select(-arm.meta) %>%
+  left_join(flow, by = "sample_id")
+
+# A quick peek at the joined data - use base R to avoid select issues
+combined[1:10, c("pid", "time_point", "arm", "age", "pcos_status",
+                 "cd45_positive", "neutrophils", "cd4_t_cells")] %>%
+  knitr::kable()
+```
+
+This combined table lets us ask questions like:
+
+- Do cytokine levels differ between birth control and no-birth-control groups?
+- Do immune cell counts change across the menstrual cycle time points?
+- Is there a relationship between PCOS status and immune markers?

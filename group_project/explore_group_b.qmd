@@ -1,0 +1,211 @@
+---
+title: "Group B — Menstrual Cycle Immunology Dataset"
+subtitle: "Data Dictionary & Exploration"
+format:
+  html:
+    toc: true
+    code-fold: true
+    embed-resources: true
+execute:
+  echo: true
+  warning: false
+---
+
+## Overview
+
+This folder contains data from a **menstrual cycle immunology study**
+comparing immune markers across the menstrual cycle in 27 participants,
+split into two arms: people using birth control and people not using
+birth control.
+
+There are **4 CSV files** in total:
+
+| File | Rows | Columns | Contents |
+|------|------|---------|----------|
+| `00_sample_ids_period.csv` | 108 | 4 | Links participants to samples & time points |
+| `01_participant_metadata_period.csv` | 27 | 6 | Demographics & health info per participant |
+| `02_luminex_period.csv` | 864 | 4 | Immune protein (cytokine) concentrations |
+| `03_flow_cytometry_period.csv` | 108 | 10 | Immune cell counts by flow cytometry |
+
+Let's load the tidyverse and read everything in.
+
+```{r setup}
+library(tidyverse)
+```
+
+---
+
+## File 1: `00_sample_ids_period.csv` {#file1}
+
+**What one row represents:** A single sample taken from a participant at a
+specific time point in their menstrual cycle.
+
+```{r file1-glance}
+sample_ids <- read_csv("data/group_b_menstruation/00_sample_ids_period.csv")
+glimpse(sample_ids)
+```
+
+### Columns
+
+| Column | Type | Meaning |
+|--------|------|---------|
+| `pid` | character | Participant ID (`pid_01` through `pid_27`). Used to link to the metadata file. |
+| `time_point` | character | When in the menstrual cycle the sample was taken. One of four values: `onset` (start of period), `end_bleeding` (period ended), `week_post` (one week after), `week_prior` (one week before the next period). |
+| `arm` | character | Study group: `birth_control` or `no_birth_control`. |
+| `sample_id` | character | Unique sample identifier (e.g. `SAMP001`). Used to link to the Luminex and flow cytometry files. |
+
+```{r}
+workspaces/Data-biology-/data/group_b_menstruation/01_participant_metadata_period.csv
+filter(arm)
+```
+
+---
+
+## File 2: `01_participant_metadata_period.csv` {#file2}
+
+**What one row represents:** One participant enrolled in the study, with
+their demographic and health information.
+
+```{r file2-glance}
+participants <- read_csv("data/group_b_menstruation/01_participant_metadata_period.csv")
+glimpse(participants)
+```
+
+### Columns
+
+| Column | Type | Meaning |
+|--------|------|---------|
+| `pid` | character | Participant ID, matching the same IDs used in `00_sample_ids_period.csv`. 27 unique participants. |
+| `arm` | character | Study group: `birth_control` or `no_birth_control`. |
+| `age` | double | Age of the participant (range: 26–41). |
+| `pcos_status` | character | Whether the participant has Polycystic Ovary Syndrome: `no disease` or `pcos`. |
+| `period_product` | character | Menstrual product used: `tampon`, `pad`, or `menstrual_cup`. |
+| `sex` | character | Self-reported sex (all `female` in this dataset). |
+
+```{r file2-summary}
+participants <- read_csv("data/group_b_menstruation/01_participant_metadata_period.csv")
+
+participants |>
+  summarise(
+    n_participants = n(),
+    age_min = min(age),
+    age_max = max(age),
+    age_mean = mean(age)
+  )
+
+count(participants, arm)
+count(participants, pcos_status)
+count(participants, period_product)
+```
+
+---
+
+## File 3: `02_luminex_period.csv` {#file3}
+
+**What one row represents:** The measured concentration of a single cytokine
+(immune protein) in one sample. This is **long-format** data — each sample
+appears in multiple rows, one per cytokine measured.
+
+```{r file3-glance}
+luminex <- read_csv("data/group_b_menstruation/02_luminex_period.csv")
+glimpse(luminex)
+```
+
+### Columns
+
+| Column | Type | Meaning |
+|--------|------|---------|
+| `sample_id` | character | Links to the sample IDs in `00_sample_ids_period.csv` and `03_flow_cytometry_period.csv`. |
+| `cytokine` | character | The name of the immune protein measured. 8 cytokines total: `IL-1a`, `IL-1b`, `IL-6`, `TNFa`, `IFNg`, `MIG`, `IP-10`, `MIP-3a`. |
+| `conc` | double | The measured concentration of that cytokine in the sample. |
+| `limits` | character | Whether the value was reliably detected: `not_censored`, `below_detection_limit`, or `above_detect_limit`. |
+
+```{r file3-summary}
+luminex <- read_csv("data/group_b_menstruation/02_luminex_period.csv")
+
+luminex |>
+  distinct(cytokine) |>
+  pull(cytokine)
+
+count(luminex, limits)
+```
+
+---
+
+## File 4: `03_flow_cytometry_period.csv` {#file4}
+
+**What one row represents:** Immune cell counts from a single sample,
+measured by flow cytometry. Each row corresponds to one sample (same
+sample IDs as the other files).
+
+```{r file4-glance}
+flow_cyt <- read_csv("data/group_b_menstruation/03_flow_cytometry_period.csv")
+glimpse(flow_cyt)
+```
+
+### Columns
+
+| Column | Type | Meaning |
+|--------|------|---------|
+| `sample_id` | character | Links to the sample IDs in the other files. |
+| `live_cd19_negative` | double | Count of live cells that are **CD19-negative** (not B cells). This is the total live cell count used as a starting gate. |
+| `cd45_negative` | double | Count of **CD45-negative** cells — these are non-immune cells (not leukocytes). |
+| `cd45_positive` | double | Count of **CD45-positive** cells — these are immune cells (leukocytes). |
+| `neutrophils` | double | Number of neutrophils (a type of granulocyte, key for innate immunity). |
+| `non_neutrophils` | double | Number of non-neutrophil cells (other granulocytes and immune cells). |
+| `cd3_negative` | double | Count of **CD3-negative** cells (not T cells). |
+| `cd3_positive` | double | Count of **CD3-positive** cells (T cells). |
+| `cd4_t_cells` | double | Count of **CD4+ T cells** (helper T cells). |
+| `cd8_t_cells` | double | Count of **CD8+ T cells** (cytotoxic T cells). |
+
+```{r file4-summary}
+flow_cyt <- read_csv("data/group_b_menstruation/03_flow_cytometry_period.csv")
+
+flow_cyt |>
+  summarise(across(where(is.numeric), list(mean = mean, sd = sd)))
+```
+
+---
+
+## Relationships Between Files
+
+Here's how the four files connect:
+
+```{r relationships, fig.width=8, fig.height=4, echo=FALSE}
+# A simple diagram showing the relationships
+par(mar = c(0, 0, 0, 0))
+plot(NA, xlim = c(0, 10), ylim = c(0, 8), xlab = "", ylab = "", axes = FALSE
+# Boxes
+rect(1, 6, 4, 7.5, col = "#FADBD8", border = "#C0392B")
+text(2.5, 6.75, "01_participant_metadata", cex = 0.8, font = 2)
+
+rect(1, 3, 4, 4.5, col = "#D5F5E3", border = "#27AE60")
+text(2.5, 3.75, "00_sample_ids_period", cex = 0.8, font = 2)
+
+rect(6, 4, 9.5, 5.5, col = "#D6EAF8", border = "#2980B9")
+text(7.75, 4.75, "02_luminex_period", cex = 0.8, font = 2)
+
+rect(6, 1, 9.5, 2.5, col = "#E8DAEF", border = "#8E44AD")
+text(7.75, 1.75, "03_flow_cytometry_period", cex = 0.8, font = 2)
+
+# Arrows
+arrows(2.5, 4.5, 2.5, 6, length = 0.1, lwd = 1.5)
+text(2.5, 5.2, "pid", cex = 0.7, col = "grey40")
+
+arrows(4, 3.75, 6, 4.75, length = 0.1, lwd = 1.5)
+text(5, 4.25, "sample_id", cex = 0.7, col = "grey40")
+
+arrows(4, 3.75, 6, 1.75, length = 0.1, lwd = 1.5)
+text(5, 2.75, "sample_id", cex = 0.7, col = "grey40")
+```
+
+**In short:**
+
+- `01_participant_metadata` joins to `00_sample_ids_period` via **`pid`**
+- `00_sample_ids_period` links to both `02_luminex_period` and
+  `03_flow_cytometry_period` via **`sample_id`**
+
+This lets you ask questions like: *"Do cytokine levels change between
+`onset` and `week_post`?"* or *"Are there differences in T-cell counts
+between the birth control and no_birth_control groups?"*
+                               
